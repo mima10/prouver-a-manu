@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Animation Cycle Souterrain</title>
+    <title>Animation 3D Sphères</title>
     <style>
         body {
             margin: 0;
@@ -11,7 +11,7 @@
             display: flex;
             justify-content: center;
             align-items: center;
-            background-color: #f0f0f0;
+            background-color: #e0e0e0; /* Fond légèrement plus gris pour le contraste */
             font-family: sans-serif;
             overflow: hidden;
         }
@@ -19,24 +19,42 @@
         .container {
             position: relative;
             width: 600px;
-            height: 90vh; /* Prend presque toute la hauteur */
+            height: 90vh;
         }
 
+        /* --- STYLE 3D DES TROUS --- */
         .hole {
             position: absolute;
-            width: 30px;
-            height: 10px;
-            background-color: rgba(0, 0, 0, 0.25);
+            width: 36px; /* Un peu plus large */
+            height: 12px;
+            background-color: #1a1a1a; /* Fond très sombre */
             border-radius: 50%;
             transform: translate(-50%, -50%);
+            /* L'ombre interne (inset) crée la profondeur */
+            box-shadow: inset 0 3px 5px rgba(0,0,0,0.9), 
+                        0 1px 0 rgba(255,255,255,0.3); /* Petit rebord lumineux en bas */
+            z-index: 1;
         }
 
+        /* --- STYLE DE L'OMBRE AU SOL --- */
+        .shadow {
+            position: absolute;
+            background-color: rgba(0,0,0,0.4);
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            filter: blur(4px); /* Flou pour réalisme */
+            z-index: 2;
+        }
+
+        /* --- STYLE DES BOULES --- */
         .ball {
             position: absolute;
             border-radius: 50%;
             transform: translate(-50%, -50%);
-            mix-blend-mode: multiply;
-            will-change: transform, width, height, background-color;
+            will-change: transform, width, height, background-image;
+            /* Plus de mix-blend-mode ici pour garder l'effet brillant solide */
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3); /* Légère ombre portée sur la balle elle-même */
+            z-index: 10;
         }
     </style>
 </head>
@@ -48,56 +66,55 @@
         const stage = document.getElementById('stage');
         
         // --- PARAMÈTRES ---
-        const numRows = 12;           // Nombre de balles
-        const verticalSpacing = 60;   // Espace entre les étages
-        const jumpWidth = 350;        // Largeur du saut
-        const jumpHeight = 150;       // Hauteur du saut
-        const speed = 0.002;          // Vitesse du cycle
+        const numRows = 12;
+        const verticalSpacing = 60;
+        const jumpWidth = 350;
+        const jumpHeight = 150;
+        const speed = 0.002;
         
-        const minSize = 0;            // Taille 0 pour bien rentrer dans le trou
-        const maxSize = 85;           // Taille max au sommet
+        const minSize = 0;
+        const maxSize = 85;
 
-        const balls = [];
+        const objects = []; // On stocke balles ET ombres
 
-        // Centrage vertical
         const totalHeight = numRows * verticalSpacing;
         const startY = (stage.offsetHeight - totalHeight) / 2 + 60;
         const centerX = stage.offsetWidth / 2;
 
         // CRÉATION
         for (let i = 0; i < numRows; i++) {
-            
             const y = startY + (i * verticalSpacing);
-            
-            // Positions des trous
             const xLeft = centerX - (jumpWidth / 2);
             const xRight = centerX + (jumpWidth / 2);
 
-            // Trou Gauche (Départ)
+            // 1. Trous
             const holeLeft = document.createElement('div');
             holeLeft.classList.add('hole');
             holeLeft.style.left = `${xLeft}px`;
             holeLeft.style.top = `${y}px`;
             stage.appendChild(holeLeft);
 
-            // Trou Droite (Arrivée)
             const holeRight = document.createElement('div');
             holeRight.classList.add('hole');
             holeRight.style.left = `${xRight}px`;
             holeRight.style.top = `${y}px`;
             stage.appendChild(holeRight);
 
-            // Balle
+            // 2. Ombre portée au sol (nouvel élément)
+            const shadow = document.createElement('div');
+            shadow.classList.add('shadow');
+            stage.appendChild(shadow);
+
+            // 3. Balle
             const ball = document.createElement('div');
             ball.classList.add('ball');
             stage.appendChild(ball);
 
-            balls.push({
-                element: ball,
+            objects.push({
+                ball: ball,
+                shadow: shadow,
                 yBase: y,
                 centerX: centerX,
-                // Décalage pour créer la "vague". 
-                // On multiplie par une valeur pour décaler les départs.
                 offset: i * 0.5 
             });
         }
@@ -107,55 +124,64 @@
         function animate() {
             time += speed * 1000;
 
-            balls.forEach((b, index) => {
-                // On calcule un angle qui tourne indéfiniment
-                // L'angle est en radians.
-                let angle = (time / 600) + b.offset;
+            objects.forEach((obj, index) => {
+                let angle = (time / 600) + obj.offset;
+                const arc = Math.sin(angle); // -1 à 1
 
-                // Nous utilisons Math.cos et Math.sin pour simuler un cercle.
-                // Mais nous ne dessinons la balle que si elle est dans la partie "haute" du cercle.
+                // Mouvement latéral
+                const moveX = -Math.cos(angle); 
+                const currentX = obj.centerX + (moveX * (jumpWidth / 2));
                 
-                // sin(angle) nous donne la hauteur.
-                // Si sin > 0 : la balle est en l'air (visible).
-                // Si sin < 0 : la balle est sous terre (retour invisible).
-                const arc = Math.sin(angle);
+                // Mouvement vertical
+                const currentY = obj.yBase - (arc * jumpHeight);
 
-                // POSITION X : On utilise le Cosinus inversé pour aller de Gauche à Droite
-                // cos va de 1 à -1. On veut que quand sin est positif, x avance.
-                const moveX = -Math.cos(angle); // -1 (gauche) vers 1 (droite)
-                const currentX = b.centerX + (moveX * (jumpWidth / 2));
-
-                // POSITION Y : Base - hauteur du saut
-                // On utilise la valeur absolue de l'arc pour le calcul, 
-                // mais on cachera la balle si c'est négatif plus bas.
-                const currentY = b.yBase - (arc * jumpHeight);
-
-                // LOGIQUE D'AFFICHAGE (Le secret du cycle)
                 if (arc > 0) {
-                    // --- PHASE DE SAUT (VISIBLE) ---
+                    // --- PARTIE VISIBLE (SAUT) ---
                     
-                    // Taille : Grossit avec la hauteur
-                    const currentSize = minSize + (maxSize - minSize) * arc;
+                    // Calcul taille
+                    const size = minSize + (maxSize - minSize) * arc;
                     
-                    // Couleur
+                    // --- GESTION COULEUR 3D ---
+                    // On définit une couleur de base (hue)
                     const hue = (index * 25) % 360;
-                    const color = `hsla(${hue}, 85%, 55%, 0.85)`;
+                    
+                    // On crée un dégradé radial complexe pour l'effet 3D
+                    // 1. Point blanc brillant (reflet) à 30%
+                    // 2. La couleur vive au milieu
+                    // 3. Une couleur sombre vers les bords pour l'ombre propre
+                    const gradient = `radial-gradient(circle at 30% 30%, 
+                        rgba(255,255,255,0.9) 0%, 
+                        hsla(${hue}, 85%, 55%, 1) 25%, 
+                        hsla(${hue}, 100%, 30%, 1) 100%)`;
 
-                    b.element.style.display = 'block'; // Rendre visible
-                    b.element.style.left = `${currentX}px`;
-                    b.element.style.top = `${currentY}px`;
-                    b.element.style.width = `${currentSize}px`;
-                    b.element.style.height = `${currentSize}px`;
-                    b.element.style.backgroundColor = color;
-                    b.element.style.zIndex = 100 + index; // Au dessus des trous
+                    // Application Balle
+                    obj.ball.style.display = 'block';
+                    obj.ball.style.left = `${currentX}px`;
+                    obj.ball.style.top = `${currentY}px`;
+                    obj.ball.style.width = `${size}px`;
+                    obj.ball.style.height = `${size}px`;
+                    obj.ball.style.backgroundImage = gradient; // On utilise backgroundImage
+                    obj.ball.style.zIndex = 100 + index;
+
+                    // Application Ombre au sol
+                    // L'ombre suit la balle en X, mais reste au sol en Y (yBase)
+                    // L'ombre devient plus petite et transparente quand la balle monte
+                    const shadowSize = size * (1 - (arc * 0.5)); // Rétrécit de 50% max
+                    const shadowOpacity = 0.6 - (arc * 0.4); // Devient plus clair
+
+                    obj.shadow.style.display = 'block';
+                    obj.shadow.style.left = `${currentX}px`;
+                    obj.shadow.style.top = `${obj.yBase + 15}px`; // Un peu plus bas que le trou
+                    obj.shadow.style.width = `${shadowSize}px`;
+                    obj.shadow.style.height = `${shadowSize / 4}px`; // Aplatir l'ombre
+                    obj.shadow.style.opacity = shadowOpacity;
+                    obj.shadow.style.zIndex = 5; 
 
                 } else {
-                    // --- PHASE DE RETOUR (INVISIBLE) ---
-                    // La balle voyage du trou droit vers le trou gauche "sous terre"
-                    // On la cache simplement ou on réduit sa taille à 0
-                    b.element.style.width = '0px';
-                    b.element.style.height = '0px';
-                    // Optionnel : display none pour être sûr, mais width 0 suffit pour l'animation fluide
+                    // --- PARTIE INVISIBLE (SOUTERRAIN) ---
+                    obj.ball.style.width = '0px';
+                    obj.ball.style.height = '0px';
+                    obj.shadow.style.display = 'none'; // Cacher l'ombre
                 }
             });
 

@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Animation 3D Sphères</title>
+    <title>Animation 3D Profondeur Extrême</title>
     <style>
         body {
             margin: 0;
@@ -11,50 +11,45 @@
             display: flex;
             justify-content: center;
             align-items: center;
-            background-color: #e0e0e0; /* Fond légèrement plus gris pour le contraste */
+            /* Un fond radial sombre aide à focaliser le regard au centre */
+            background: radial-gradient(circle at center, #f0f2f5 0%, #cdd 100%);
             font-family: sans-serif;
             overflow: hidden;
         }
 
         .container {
             position: relative;
-            width: 600px;
-            height: 90vh;
+            width: 100%;
+            height: 100%;
+            /* border: 1px solid red; debug */
         }
 
-        /* --- STYLE 3D DES TROUS --- */
         .hole {
             position: absolute;
-            width: 36px; /* Un peu plus large */
-            height: 12px;
-            background-color: #1a1a1a; /* Fond très sombre */
+            background-color: #222;
             border-radius: 50%;
-            transform: translate(-50%, -50%);
-            /* L'ombre interne (inset) crée la profondeur */
-            box-shadow: inset 0 3px 5px rgba(0,0,0,0.9), 
-                        0 1px 0 rgba(255,255,255,0.3); /* Petit rebord lumineux en bas */
-            z-index: 1;
+            /* On aplatit très fort (0.25) pour simuler la vue rasante du sol */
+            transform: translate(-50%, -50%) scaleY(0.25); 
+            box-shadow: inset 0 5px 10px rgba(0,0,0,1);
+            opacity: 0.7;
         }
 
-        /* --- STYLE DE L'OMBRE AU SOL --- */
         .shadow {
             position: absolute;
-            background-color: rgba(0,0,0,0.4);
+            background-color: rgba(0,0,0,0.25);
             border-radius: 50%;
             transform: translate(-50%, -50%);
-            filter: blur(4px); /* Flou pour réalisme */
-            z-index: 2;
+            filter: blur(6px);
+            pointer-events: none;
         }
 
-        /* --- STYLE DES BOULES --- */
         .ball {
             position: absolute;
             border-radius: 50%;
             transform: translate(-50%, -50%);
-            will-change: transform, width, height, background-image;
-            /* Plus de mix-blend-mode ici pour garder l'effet brillant solide */
-            box-shadow: 0 4px 10px rgba(0,0,0,0.3); /* Légère ombre portée sur la balle elle-même */
-            z-index: 10;
+            will-change: transform, top, left;
+            /* Ombre interne pour le volume */
+            box-shadow: inset -5px -5px 15px rgba(0,0,0,0.4);
         }
     </style>
 </head>
@@ -65,57 +60,93 @@
     <script>
         const stage = document.getElementById('stage');
         
-        // --- PARAMÈTRES ---
-        const numRows = 12;
-        const verticalSpacing = 60;
-        const jumpWidth = 350;
-        const jumpHeight = 150;
-        const speed = 0.002;
+        // --- PARAMÈTRES AJUSTÉS POUR LA PROFONDEUR ---
+        const numRows = 15;           // Nombre de rangées
+        const speed = 0.0022;         // Vitesse un peu plus rapide
         
-        const minSize = 0;
-        const maxSize = 85;
+        // Ecartement (Largeur du tunnel)
+        const widthFar = 60;          // Très serré au fond (60px)
+        const widthNear = 900;        // Très large devant (900px)
 
-        const objects = []; // On stocke balles ET ombres
+        // Échelle (Taille des objets)
+        const scaleFar = 0.15;        // Minuscule au fond (15% de la taille)
+        const scaleNear = 2.5;        // Énorme devant (250% de la taille)
 
-        const totalHeight = numRows * verticalSpacing;
-        const startY = (stage.offsetHeight - totalHeight) / 2 + 60;
-        const centerX = stage.offsetWidth / 2;
+        // Positionnement Vertical (pour centrer)
+        // On utilise des pourcentages de la hauteur d'écran
+        const horizonY = 0.2;         // L'horizon est à 20% du haut de l'écran
+        const groundY = 0.9;          // Le premier plan est à 90% du haut
+
+        const balls = [];
+        
+        // Dimensions de l'écran pour le calcul
+        const W = window.innerWidth;
+        const H = window.innerHeight;
+        const centerX = W / 2;
 
         // CRÉATION
         for (let i = 0; i < numRows; i++) {
-            const y = startY + (i * verticalSpacing);
-            const xLeft = centerX - (jumpWidth / 2);
-            const xRight = centerX + (jumpWidth / 2);
+            
+            // Progression de 0 (fond) à 1 (devant)
+            const progress = i / (numRows - 1);
 
-            // 1. Trous
+            // --- FORMULE MAGIQUE DE PERSPECTIVE ---
+            // Au lieu d'une ligne droite, on utilise une courbe (power 2)
+            // Cela tasse les rangées au fond et écarte celles de devant.
+            const viewCurve = Math.pow(progress, 1.5); // Tu peux changer 1.5 par 2 pour encore plus d'effet
+
+            // 1. Position Y
+            const startY = H * horizonY;
+            const endY = H * groundY;
+            const y = startY + (endY - startY) * viewCurve;
+
+            // 2. Échelle (Taille)
+            const currentScale = scaleFar + (scaleNear - scaleFar) * viewCurve;
+
+            // 3. Largeur du saut (Ecartement X)
+            const currentJumpWidth = widthFar + (widthNear - widthFar) * viewCurve;
+
+            // 4. Positions X
+            const xLeft = centerX - (currentJumpWidth / 2);
+            const xRight = centerX + (currentJumpWidth / 2);
+
+            // Taille de base des éléments (avant échelle)
+            const baseHoleSize = 40; 
+            
+            // --- CRÉATION DOM ---
+            
+            // Trous
+            const hSize = baseHoleSize * currentScale;
+            
             const holeLeft = document.createElement('div');
-            holeLeft.classList.add('hole');
-            holeLeft.style.left = `${xLeft}px`;
-            holeLeft.style.top = `${y}px`;
+            holeLeft.className = 'hole';
+            Object.assign(holeLeft.style, { left: `${xLeft}px`, top: `${y}px`, width: `${hSize}px`, height: `${hSize}px` });
             stage.appendChild(holeLeft);
 
             const holeRight = document.createElement('div');
-            holeRight.classList.add('hole');
-            holeRight.style.left = `${xRight}px`;
-            holeRight.style.top = `${y}px`;
+            holeRight.className = 'hole';
+            Object.assign(holeRight.style, { left: `${xRight}px`, top: `${y}px`, width: `${hSize}px`, height: `${hSize}px` });
             stage.appendChild(holeRight);
 
-            // 2. Ombre portée au sol (nouvel élément)
+            // Ombre
             const shadow = document.createElement('div');
-            shadow.classList.add('shadow');
+            shadow.className = 'shadow';
             stage.appendChild(shadow);
 
-            // 3. Balle
+            // Balle
             const ball = document.createElement('div');
-            ball.classList.add('ball');
+            ball.className = 'ball';
             stage.appendChild(ball);
 
-            objects.push({
+            balls.push({
                 ball: ball,
                 shadow: shadow,
                 yBase: y,
                 centerX: centerX,
-                offset: i * 0.5 
+                jumpWidth: currentJumpWidth,
+                scale: currentScale,
+                // Le décalage permet la fluidité du mouvement
+                offset: i * 0.35 
             });
         }
 
@@ -124,69 +155,67 @@
         function animate() {
             time += speed * 1000;
 
-            objects.forEach((obj, index) => {
+            balls.forEach((obj, index) => {
                 let angle = (time / 600) + obj.offset;
-                const arc = Math.sin(angle); // -1 à 1
+                const arc = Math.sin(angle);
 
-                // Mouvement latéral
-                const moveX = -Math.cos(angle); 
-                const currentX = obj.centerX + (moveX * (jumpWidth / 2));
+                // Mouvement X
+                const moveX = -Math.cos(angle);
+                const currentX = obj.centerX + (moveX * (obj.jumpWidth / 2));
                 
-                // Mouvement vertical
+                // Hauteur du saut (très haut devant, tout petit au fond)
+                const jumpHeight = 200 * obj.scale; 
                 const currentY = obj.yBase - (arc * jumpHeight);
 
                 if (arc > 0) {
-                    // --- PARTIE VISIBLE (SAUT) ---
+                    // --- VISIBLE ---
                     
-                    // Calcul taille
-                    const size = minSize + (maxSize - minSize) * arc;
-                    
-                    // --- GESTION COULEUR 3D ---
-                    // On définit une couleur de base (hue)
-                    const hue = (index * 25) % 360;
-                    
-                    // On crée un dégradé radial complexe pour l'effet 3D
-                    // 1. Point blanc brillant (reflet) à 30%
-                    // 2. La couleur vive au milieu
-                    // 3. Une couleur sombre vers les bords pour l'ombre propre
-                    const gradient = `radial-gradient(circle at 30% 30%, 
-                        rgba(255,255,255,0.9) 0%, 
-                        hsla(${hue}, 85%, 55%, 1) 25%, 
-                        hsla(${hue}, 100%, 30%, 1) 100%)`;
+                    // La taille de la balle dépend de l'échelle (perspective) et de l'arc (grossit en sautant)
+                    // Base size = 50px
+                    const size = (50 * obj.scale) * (0.5 + (arc * 0.5)); 
 
-                    // Application Balle
+                    // Couleurs vives 3D
+                    const hue = (index * 15) % 360;
+                    const gradient = `radial-gradient(circle at 35% 35%, 
+                        white 0%, 
+                        hsla(${hue}, 85%, 55%, 1) 30%, 
+                        hsla(${hue}, 100%, 35%, 1) 100%)`;
+
                     obj.ball.style.display = 'block';
                     obj.ball.style.left = `${currentX}px`;
                     obj.ball.style.top = `${currentY}px`;
                     obj.ball.style.width = `${size}px`;
                     obj.ball.style.height = `${size}px`;
-                    obj.ball.style.backgroundImage = gradient; // On utilise backgroundImage
-                    obj.ball.style.zIndex = 100 + index;
+                    obj.ball.style.backgroundImage = gradient;
+                    
+                    // Z-Index CRUCIAL : Les objets du bas (index élevé) doivent couvrir ceux du fond
+                    // +10000 garantit qu'ils sont bien au dessus
+                    obj.ball.style.zIndex = Math.floor(index * 1000 + (arc * 100));
 
-                    // Application Ombre au sol
-                    // L'ombre suit la balle en X, mais reste au sol en Y (yBase)
-                    // L'ombre devient plus petite et transparente quand la balle monte
-                    const shadowSize = size * (1 - (arc * 0.5)); // Rétrécit de 50% max
-                    const shadowOpacity = 0.6 - (arc * 0.4); // Devient plus clair
+                    // Ombre
+                    const sSize = size * 0.8;
+                    const sOpacity = (0.6 - (arc * 0.4)) * (obj.scale > 1 ? 1 : obj.scale); // Moins visible au fond
 
                     obj.shadow.style.display = 'block';
                     obj.shadow.style.left = `${currentX}px`;
-                    obj.shadow.style.top = `${obj.yBase + 15}px`; // Un peu plus bas que le trou
-                    obj.shadow.style.width = `${shadowSize}px`;
-                    obj.shadow.style.height = `${shadowSize / 4}px`; // Aplatir l'ombre
-                    obj.shadow.style.opacity = shadowOpacity;
-                    obj.shadow.style.zIndex = 5; 
+                    obj.shadow.style.top = `${obj.yBase + (15 * obj.scale)}px`;
+                    obj.shadow.style.width = `${sSize}px`;
+                    obj.shadow.style.height = `${sSize * 0.25}px`;
+                    obj.shadow.style.opacity = sOpacity;
+                    obj.shadow.style.zIndex = index * 1000; 
 
                 } else {
-                    // --- PARTIE INVISIBLE (SOUTERRAIN) ---
-                    obj.ball.style.width = '0px';
-                    obj.ball.style.height = '0px';
-                    obj.shadow.style.display = 'none'; // Cacher l'ombre
+                    // --- CACHÉ ---
+                    obj.ball.style.display = 'none';
+                    obj.shadow.style.display = 'none';
                 }
             });
 
             requestAnimationFrame(animate);
         }
+
+        // Recalculer si on redimensionne la fenêtre pour garder le centrage
+        window.addEventListener('resize', () => location.reload());
 
         animate();
 

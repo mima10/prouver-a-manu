@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Animation Verticale</title>
+    <style>
+        body {
+            margin: 0;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background-color: #f0f0f0;
+            font-family: sans-serif;
+            overflow: hidden;
+        }
+
+        .container {
+            position: relative;
+            width: 600px; /* Largeur de la zone d'animation */
+            height: 80vh;
+            /* border: 1px solid #ccc; */
+        }
+
+        .hole {
+            position: absolute;
+            width: 30px;
+            height: 10px;
+            background-color: rgba(0, 0, 0, 0.2); /* Ombre légère pour le trou */
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+        }
+
+        .ball {
+            position: absolute;
+            border-radius: 50%;
+            transform: translate(-50%, -50%);
+            mix-blend-mode: multiply;
+            will-change: transform, width, height, background-color;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="container" id="stage"></div>
+
+    <script>
+        const stage = document.getElementById('stage');
+        
+        // --- PARAMÈTRES À MODIFIER ---
+        const numRows = 10;           // Nombre de rangées (de haut en bas)
+        const verticalSpacing = 60;   // Espace vertical entre chaque rangée
+        const jumpWidth = 400;        // Distance entre le trou gauche et droit (plus éloigné)
+        const jumpHeight = 120;       // Hauteur du saut
+        const speed = 0.0018;         // Vitesse globale
+        
+        const minSize = 15;           // Taille dans le trou
+        const maxSize = 80;           // Taille en l'air
+
+        const balls = [];
+
+        // Calcul pour centrer verticalement tout le bloc
+        const totalHeight = numRows * verticalSpacing;
+        const startY = (stage.offsetHeight - totalHeight) / 2 + 50;
+        const centerX = stage.offsetWidth / 2;
+
+        // CRÉATION
+        for (let i = 0; i < numRows; i++) {
+            
+            // Position Y de cette rangée
+            const y = startY + (i * verticalSpacing);
+            
+            // Position X des trous (gauche et droite par rapport au centre)
+            const xLeft = centerX - (jumpWidth / 2);
+            const xRight = centerX + (jumpWidth / 2);
+
+            // 1. Trou Gauche
+            const holeLeft = document.createElement('div');
+            holeLeft.classList.add('hole');
+            holeLeft.style.left = `${xLeft}px`;
+            holeLeft.style.top = `${y}px`;
+            stage.appendChild(holeLeft);
+
+            // 2. Trou Droite
+            const holeRight = document.createElement('div');
+            holeRight.classList.add('hole');
+            holeRight.style.left = `${xRight}px`;
+            holeRight.style.top = `${y}px`;
+            stage.appendChild(holeRight);
+
+            // 3. La Balle
+            const ball = document.createElement('div');
+            ball.classList.add('ball');
+            stage.appendChild(ball);
+
+            balls.push({
+                element: ball,
+                yBase: y,
+                xStart: xLeft,
+                xEnd: xRight,
+                // Le décalage (offset) crée l'effet de "vague" du haut vers le bas
+                offset: i * 0.4 
+            });
+        }
+
+        let time = 0;
+
+        function animate() {
+            time += speed * 1000;
+
+            balls.forEach((b, index) => {
+                // Mouvement sinusoïdal (-1 à 1)
+                const wave = Math.sin((time / 500) + b.offset);
+                
+                // Progression de 0 à 1 (pour aller de gauche à droite)
+                const progress = (wave + 1) / 2;
+
+                // POSITION X : Interpolation linéaire
+                const currentX = b.xStart + (b.xEnd - b.xStart) * progress;
+
+                // POSITION Y : 
+                // Base Y + Hauteur du saut (arc)
+                // Math.sin(progress * Math.PI) crée l'arc (0 -> 1 -> 0)
+                const arc = Math.sin(progress * Math.PI);
+                const currentY = b.yBase - (arc * jumpHeight);
+
+                // TAILLE
+                const currentSize = minSize + (maxSize - minSize) * arc;
+
+                // COULEUR
+                let color = 'black';
+                // Dès que la balle décolle un peu, elle prend sa couleur
+                if (arc > 0.05) {
+                    // Couleur basée sur l'index (arc-en-ciel vertical)
+                    const hue = (index * 25) % 360;
+                    color = `hsla(${hue}, 80%, 55%, 0.85)`;
+                }
+
+                // APPLIQUER LES STYLES
+                b.element.style.left = `${currentX}px`;
+                b.element.style.top = `${currentY}px`;
+                b.element.style.width = `${currentSize}px`;
+                b.element.style.height = `${currentSize}px`;
+                b.element.style.backgroundColor = color;
+                
+                // Z-Index : Plus la rangée est bas (index élevé), plus elle est devant
+                // Et si la balle saute, elle passe encore plus devant
+                b.element.style.zIndex = index * 10 + Math.floor(arc * 10);
+            });
+
+            requestAnimationFrame(animate);
+        }
+
+        animate();
+
+    </script>
+</body>
+</html>

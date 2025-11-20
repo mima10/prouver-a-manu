@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Animation Verticale</title>
+    <title>Animation Cycle Souterrain</title>
     <style>
         body {
             margin: 0;
@@ -18,16 +18,15 @@
 
         .container {
             position: relative;
-            width: 600px; /* Largeur de la zone d'animation */
-            height: 80vh;
-            /* border: 1px solid #ccc; */
+            width: 600px;
+            height: 90vh; /* Prend presque toute la hauteur */
         }
 
         .hole {
             position: absolute;
             width: 30px;
             height: 10px;
-            background-color: rgba(0, 0, 0, 0.2); /* Ombre légère pour le trou */
+            background-color: rgba(0, 0, 0, 0.25);
             border-radius: 50%;
             transform: translate(-50%, -50%);
         }
@@ -48,48 +47,47 @@
     <script>
         const stage = document.getElementById('stage');
         
-        // --- PARAMÈTRES À MODIFIER ---
-        const numRows = 10;           // Nombre de rangées (de haut en bas)
-        const verticalSpacing = 60;   // Espace vertical entre chaque rangée
-        const jumpWidth = 400;        // Distance entre le trou gauche et droit (plus éloigné)
-        const jumpHeight = 120;       // Hauteur du saut
-        const speed = 0.0018;         // Vitesse globale
+        // --- PARAMÈTRES ---
+        const numRows = 12;           // Nombre de balles
+        const verticalSpacing = 60;   // Espace entre les étages
+        const jumpWidth = 350;        // Largeur du saut
+        const jumpHeight = 150;       // Hauteur du saut
+        const speed = 0.002;          // Vitesse du cycle
         
-        const minSize = 15;           // Taille dans le trou
-        const maxSize = 80;           // Taille en l'air
+        const minSize = 0;            // Taille 0 pour bien rentrer dans le trou
+        const maxSize = 85;           // Taille max au sommet
 
         const balls = [];
 
-        // Calcul pour centrer verticalement tout le bloc
+        // Centrage vertical
         const totalHeight = numRows * verticalSpacing;
-        const startY = (stage.offsetHeight - totalHeight) / 2 + 50;
+        const startY = (stage.offsetHeight - totalHeight) / 2 + 60;
         const centerX = stage.offsetWidth / 2;
 
         // CRÉATION
         for (let i = 0; i < numRows; i++) {
             
-            // Position Y de cette rangée
             const y = startY + (i * verticalSpacing);
             
-            // Position X des trous (gauche et droite par rapport au centre)
+            // Positions des trous
             const xLeft = centerX - (jumpWidth / 2);
             const xRight = centerX + (jumpWidth / 2);
 
-            // 1. Trou Gauche
+            // Trou Gauche (Départ)
             const holeLeft = document.createElement('div');
             holeLeft.classList.add('hole');
             holeLeft.style.left = `${xLeft}px`;
             holeLeft.style.top = `${y}px`;
             stage.appendChild(holeLeft);
 
-            // 2. Trou Droite
+            // Trou Droite (Arrivée)
             const holeRight = document.createElement('div');
             holeRight.classList.add('hole');
             holeRight.style.left = `${xRight}px`;
             holeRight.style.top = `${y}px`;
             stage.appendChild(holeRight);
 
-            // 3. La Balle
+            // Balle
             const ball = document.createElement('div');
             ball.classList.add('ball');
             stage.appendChild(ball);
@@ -97,10 +95,10 @@
             balls.push({
                 element: ball,
                 yBase: y,
-                xStart: xLeft,
-                xEnd: xRight,
-                // Le décalage (offset) crée l'effet de "vague" du haut vers le bas
-                offset: i * 0.4 
+                centerX: centerX,
+                // Décalage pour créer la "vague". 
+                // On multiplie par une valeur pour décaler les départs.
+                offset: i * 0.5 
             });
         }
 
@@ -110,43 +108,55 @@
             time += speed * 1000;
 
             balls.forEach((b, index) => {
-                // Mouvement sinusoïdal (-1 à 1)
-                const wave = Math.sin((time / 500) + b.offset);
+                // On calcule un angle qui tourne indéfiniment
+                // L'angle est en radians.
+                let angle = (time / 600) + b.offset;
+
+                // Nous utilisons Math.cos et Math.sin pour simuler un cercle.
+                // Mais nous ne dessinons la balle que si elle est dans la partie "haute" du cercle.
                 
-                // Progression de 0 à 1 (pour aller de gauche à droite)
-                const progress = (wave + 1) / 2;
+                // sin(angle) nous donne la hauteur.
+                // Si sin > 0 : la balle est en l'air (visible).
+                // Si sin < 0 : la balle est sous terre (retour invisible).
+                const arc = Math.sin(angle);
 
-                // POSITION X : Interpolation linéaire
-                const currentX = b.xStart + (b.xEnd - b.xStart) * progress;
+                // POSITION X : On utilise le Cosinus inversé pour aller de Gauche à Droite
+                // cos va de 1 à -1. On veut que quand sin est positif, x avance.
+                const moveX = -Math.cos(angle); // -1 (gauche) vers 1 (droite)
+                const currentX = b.centerX + (moveX * (jumpWidth / 2));
 
-                // POSITION Y : 
-                // Base Y + Hauteur du saut (arc)
-                // Math.sin(progress * Math.PI) crée l'arc (0 -> 1 -> 0)
-                const arc = Math.sin(progress * Math.PI);
+                // POSITION Y : Base - hauteur du saut
+                // On utilise la valeur absolue de l'arc pour le calcul, 
+                // mais on cachera la balle si c'est négatif plus bas.
                 const currentY = b.yBase - (arc * jumpHeight);
 
-                // TAILLE
-                const currentSize = minSize + (maxSize - minSize) * arc;
-
-                // COULEUR
-                let color = 'black';
-                // Dès que la balle décolle un peu, elle prend sa couleur
-                if (arc > 0.05) {
-                    // Couleur basée sur l'index (arc-en-ciel vertical)
+                // LOGIQUE D'AFFICHAGE (Le secret du cycle)
+                if (arc > 0) {
+                    // --- PHASE DE SAUT (VISIBLE) ---
+                    
+                    // Taille : Grossit avec la hauteur
+                    const currentSize = minSize + (maxSize - minSize) * arc;
+                    
+                    // Couleur
                     const hue = (index * 25) % 360;
-                    color = `hsla(${hue}, 80%, 55%, 0.85)`;
-                }
+                    const color = `hsla(${hue}, 85%, 55%, 0.85)`;
 
-                // APPLIQUER LES STYLES
-                b.element.style.left = `${currentX}px`;
-                b.element.style.top = `${currentY}px`;
-                b.element.style.width = `${currentSize}px`;
-                b.element.style.height = `${currentSize}px`;
-                b.element.style.backgroundColor = color;
-                
-                // Z-Index : Plus la rangée est bas (index élevé), plus elle est devant
-                // Et si la balle saute, elle passe encore plus devant
-                b.element.style.zIndex = index * 10 + Math.floor(arc * 10);
+                    b.element.style.display = 'block'; // Rendre visible
+                    b.element.style.left = `${currentX}px`;
+                    b.element.style.top = `${currentY}px`;
+                    b.element.style.width = `${currentSize}px`;
+                    b.element.style.height = `${currentSize}px`;
+                    b.element.style.backgroundColor = color;
+                    b.element.style.zIndex = 100 + index; // Au dessus des trous
+
+                } else {
+                    // --- PHASE DE RETOUR (INVISIBLE) ---
+                    // La balle voyage du trou droit vers le trou gauche "sous terre"
+                    // On la cache simplement ou on réduit sa taille à 0
+                    b.element.style.width = '0px';
+                    b.element.style.height = '0px';
+                    // Optionnel : display none pour être sûr, mais width 0 suffit pour l'animation fluide
+                }
             });
 
             requestAnimationFrame(animate);
